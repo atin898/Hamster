@@ -21,8 +21,6 @@ jobs:
 
       - name: Download Frameworks
         run: |
-          curl -L https://github.com/imfuxiao/LibrimeKit/releases/latest/download/Frameworks.tgz -o Frameworks.tgz
-          tar -xzf Frameworks.tgz -C Frameworks/..
           ls -la Frameworks
 
       - name: Make schema
