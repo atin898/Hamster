@@ -1,0 +1,65 @@
+name: Build Hamster IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Download Frameworks
+        run: |
+          curl -L https://github.com/imfuxiao/LibrimeKit/releases/latest/download/Frameworks.tgz -o Frameworks.tgz
+          tar -xzf Frameworks.tgz -C Frameworks/..
+          ls -la Frameworks
+
+      - name: Make schema
+        run: make schema
+
+      - name: Show Xcode and schemes
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project Hamster.xcodeproj
+
+      - name: Build unsigned Release
+        run: |
+          set -o pipefail
+          xcodebuild -project Hamster.xcodeproj -scheme Hamster -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package IPA
+        run: |
+          set -e
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          echo "App: $APP_PATH"
+          test -n "$APP_PATH"
+          ls -la "$APP_PATH"
+          echo "PlugIns:"
+          ls -la "$APP_PATH/PlugIns"
+          APPEX=$(find "$APP_PATH/PlugIns" -maxdepth 1 -name '*.appex' | head -n 1)
+          echo "Keyboard extension: $APPEX"
+          test -n "$APPEX"
+          rm -rf Payload Hamster-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload Hamster-unsigned.ipa
+          ls -lh Hamster-unsigned.ipa
+          unzip -l Hamster-unsigned.ipa | head -n 100
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hamster-unsigned-IPA
+          path: Hamster-unsigned.ipa
+          if-no-files-found: error
